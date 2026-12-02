@@ -36,10 +36,22 @@ struct WglExtensions {
     ChoosePixelFormatArb    choosePixelFormat    = nullptr;
 };
 
+// The loader for glad: wglGetProcAddress has the functions newer than OpenGL 1.1,
+// opengl32.dll exports the rest.
+GLADapiproc loadGlFunction(const char* name) {
+    const PROC proc = wglGetProcAddress(name);
+    // Some drivers return small sentinel values instead of null.
+    const auto value = reinterpret_cast<std::intptr_t>(proc);
+    if (value != 0 && value != 1 && value != 2 && value != 3 && value != -1)
+        return reinterpret_cast<GLADapiproc>(proc);
+    static const HMODULE opengl32 = GetModuleHandleW(L"opengl32.dll");
+    return reinterpret_cast<GLADapiproc>(GetProcAddress(opengl32, name));
+}
+
 template <typename Function>
 Function wglFunction(const char* name) {
     // Cast through void (*)(), the generic function pointer type: compilers flag a direct cast from PROC.
-    return reinterpret_cast<Function>(reinterpret_cast<void (*)()>(wglGetProcAddress(name)));
+    return reinterpret_cast<Function>(loadGlFunction(name));
 }
 
 PIXELFORMATDESCRIPTOR basicPixelFormat() {
@@ -144,18 +156,6 @@ HGLRC createContext(HDC dc, const WglExtensions& wgl) {
         0
     };
     return wgl.createContextAttribs(dc, nullptr, attributes);
-}
-
-// The loader for glad: wglGetProcAddress has the functions newer than OpenGL 1.1,
-// opengl32.dll exports the rest.
-GLADapiproc loadGlFunction(const char* name) {
-    const PROC proc = wglGetProcAddress(name);
-    // Some drivers return small sentinel values instead of null.
-    const auto value = reinterpret_cast<std::intptr_t>(proc);
-    if (value != 0 && value != 1 && value != 2 && value != 3 && value != -1)
-        return reinterpret_cast<GLADapiproc>(proc);
-    static const HMODULE opengl32 = GetModuleHandleW(L"opengl32.dll");
-    return reinterpret_cast<GLADapiproc>(GetProcAddress(opengl32, name));
 }
 
 } // namespace
